@@ -35,7 +35,7 @@ footer{text-align:center;color:#71849e;font-size:10px;margin-top:25px;line-heigh
 <section class="controls">
 <div class="field"><label>السوق</label><select id="market"><option value="BTCUSDT">Bitcoin · BTC/USDT</option><option value="ETHUSDT">Ethereum · ETH/USDT</option><option value="BNBUSDT">BNB · BNB/USDT</option><option value="SOLUSDT">Solana · SOL/USDT</option><option value="XAU/USD">الذهب · XAU/USD</option><option value="EUR/USD">اليورو / الدولار · EUR/USD</option><option value="GBP/USD">الإسترليني / الدولار · GBP/USD</option><option value="USD/JPY">الدولار / الين · USD/JPY</option><option value="AAPL">Apple · AAPL</option><option value="MSFT">Microsoft · MSFT</option><option value="NVDA">NVIDIA · NVDA</option><option value="TSLA">Tesla · TSLA</option><option value="WTI">النفط الخام · WTI</option><option value="XAG/USD">الفضة · XAG/USD</option><option value="SPX">S&amp;P 500 · SPX</option><option value="NDX">Nasdaq 100 · NDX</option><option value="VOL_75">VOL_75 · Deriv proxy (ليس Headway)</option></select></div>
 <div class="field"><label>الإطار الزمني</label><select id="tf"><option value="1m">1 دقيقة</option><option value="5m">5 دقائق</option><option value="15m">15 دقيقة</option><option value="30m">30 دقيقة</option><option value="1h" selected>ساعة H1</option><option value="4h">4 ساعات H4</option><option value="1d">يومي D1</option><option value="1w">أسبوعي W1</option><option value="1M">شهري MN1</option></select></div>
-<div class="field"><label>عدد الشموع المطلوبة</label><select id="bars"><option value="300">300 شمعة</option><option value="500" selected>500 شمعة</option></select></div>
+<div class="field"><label>عدد الشموع المستخدمة في التحليل</label><select id="bars" disabled><option value="500" selected>500 شمعة ثابتة</option></select></div>
 <button id="analyze">تحليل السوق ↗</button>
 </section>
 <div class="status" id="status">جاهز. اختر السوق والفريم ثم اضغط «تحليل السوق». العملات الرقمية تستخدم بيانات Binance العامة. بقية الأسواق تحتاج مفتاح Twelve Data مجاني من الإعدادات.</div>
@@ -143,9 +143,9 @@ function analyze(c,livePrice){
  const adxVote=ax.adx>=20&&Math.abs(diDiff)>0.5?(diDiff>0?1:-1):0;
  add('ADX الحقيقي',adxVote,'ADX '+ax.adx.toFixed(1)+' · DI+ '+ax.pdi.toFixed(1)+' / DI− '+ax.mdi.toFixed(1)+(ax.adx<20?' · اتجاه ضعيف':''));
  const sum=votes.reduce((z,x)=>z+x.v,0),bull=votes.filter(x=>x.v===1).length,bear=votes.filter(x=>x.v===-1).length;
- const side=sum>=2&&bull>bear?'BUY':sum<=-2&&bear>bull?'SELL':'WAIT';
+ const side=bull>bear?'BUY':bear>bull?'SELL':'NEUTRAL';
  const agreement=Math.round(Math.max(bull,bear)/votes.length*100);
- const strength=side==='WAIT'?0:Math.max(40,Math.min(95,Math.round(50+Math.abs(sum)*6+(ax.adx>=25?5:0))));
+ const strength=side==='NEUTRAL'?0:Math.max(30,Math.min(95,Math.round(35+Math.abs(sum)*7+(ax.adx>=25?5:0))));
  const sign=side==='BUY'?1:side==='SELL'?-1:0;
  const sl=sign?last-sign*a*1.5:null,t1=sign?last+sign*a*1.5:null,t2=sign?last+sign*a*2.5:null,t3=sign?last+sign*a*3.5:null;
  const rr=sign?(Math.abs(t2-last)/Math.abs(last-sl)).toFixed(2):'—';
@@ -157,13 +157,13 @@ function show(data,res,tf,live){
  $('price').textContent=fmt(x.last);$('priceMeta').textContent='سعر تلقائي · '+live.source;
  $('liveQuoteState').textContent='آخر تحديث للسعر: '+new Date(live.time).toLocaleString('ar');
  $('chartMeta').textContent=res.candles.length+' شمعة · '+tf;$('updated').textContent='تحديث: '+res.stamp;
- $('direction').textContent=x.side;$('direction').className=x.side==='BUY'?'buy':x.side==='SELL'?'sell':'wait';
+ $('direction').textContent=x.side==='NEUTRAL'?'محايد':x.side;$('direction').className=x.side==='BUY'?'buy':x.side==='SELL'?'sell':'wait';
  $('strength').textContent=x.strength?x.strength+'/100':'غير مكتملة';$('agreement').textContent=x.agreement+'%';$('meter').style.width=x.agreement+'%';
  $('entry').textContent=fmt(x.last);$('sl').textContent=fmt(x.sl);$('rr').textContent=x.rr;$('count').textContent=res.candles.length;
  $('tp1').textContent=fmt(x.t1);$('tp2').textContent=fmt(x.t2);$('tp3').textContent=fmt(x.t3);$('atr').textContent=fmt(x.a);
  $('indicatorRows').innerHTML=x.votes.map(z=>'<div class="indicator"><span>'+z.n+'</span><span>'+z.t+'</span></div>').join('');
  if(series){series.setData(res.candles);chart.timeScale().fitContent();}
- $('status').textContent=x.side==='WAIT'?'التحليل مكتمل، لكن المؤشرات غير متفقة بما يكفي لإصدار BUY أو SELL. لا توجد صفقة مؤكدة الآن.':'اكتمل التحليل: '+(x.side==='BUY'?'ميل شرائي':'ميل بيعي')+' وفق '+x.bull+' مؤشرات صاعدة و'+x.bear+' هابطة. البيانات: '+res.source+'.';
+ $('status').textContent=x.side==='NEUTRAL'?'اكتمل التحليل: المؤشرات متعادلة ولا يوجد اتجاه غالب.':'اكتمل التحليل: '+(x.side==='BUY'?'ميل شرائي':'ميل بيعي')+' وفق '+x.bull+' مؤشرات صاعدة و'+x.bear+' هابطة. البيانات: '+res.source+'.';
 }
 function clearResults(){if(series)series.setData([]);$('chartMeta').textContent='بانتظار البيانات';$('price').textContent='—';$('priceMeta').textContent='لا توجد بيانات مؤكدة';$('updated').textContent='لا توجد بيانات مؤكدة';$('direction').textContent='—';$('direction').className='wait';$('strength').textContent='—';$('agreement').textContent='—';$('meter').style.width='0';['entry','sl','rr','count','tp1','tp2','tp3','atr'].forEach(id=>$(id).textContent='—');$('indicatorRows').innerHTML='<div class="indicator"><span>بانتظار بيانات صحيحة</span><span>—</span></div>';}
 async function refreshLiveQuote(){
@@ -177,7 +177,7 @@ async function refreshLiveQuote(){
   $('strength').textContent=x.strength?x.strength+'/100':'غير مكتملة';$('agreement').textContent=x.agreement+'%';$('meter').style.width=x.agreement+'%';
   $('entry').textContent=fmt(live.price);$('sl').textContent=fmt(x.sl);$('tp1').textContent=fmt(x.t1);$('tp2').textContent=fmt(x.t2);$('tp3').textContent=fmt(x.t3);$('rr').textContent=x.rr;
   $('indicatorRows').innerHTML=x.votes.map(z=>'<div class="indicator"><span>'+z.n+'</span><span>'+z.t+'</span></div>').join('');
-  $('status').textContent=x.side==='WAIT'?'تم تحديث السعر. المؤشرات محايدة حالياً ولا توجد إشارة كافية.':'تم تحديث السعر والقراءات الفنية تلقائياً.';
+  $('status').textContent=x.side==='NEUTRAL'?'تم تحديث السعر. المؤشرات متعادلة حالياً؛ لا يوجد اتجاه غالب.':'تم تحديث السعر والقراءات الفنية تلقائياً.';
  }catch(e){$('liveQuoteState').textContent='تعذّر تحديث السعر تلقائياً: '+e.message+' — تحقق من السعر قبل أي قرار.';}
 }
 
