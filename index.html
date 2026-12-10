@@ -201,17 +201,24 @@ async function loadDerivVol75(tf,limit){
   ws.send(JSON.stringify({active_symbols:'brief',req_id:11}));
   const active=await activePromise;
   const list=active.active_symbols||[];
-  const matches=list.filter(x=>/volatility\s*75/i.test(x.display_name||x.symbol));
-  if(!matches.length)throw Error('Deriv لم يُظهر رمز Volatility 75 في قائمة الأسواق المتاحة.');
-  const chosen=matches.find(x=>/volatility\s*75\s*index$/i.test(x.display_name||''))||matches.find(x=>/1s/i.test(x.display_name||''))||matches[0];
-  const candlesPromise=waitFor(x=>x.req_id===12&&(x.msg_type==='candles'||x.candles||x.error));
-  ws.send(JSON.stringify({ticks_history:chosen.symbol,adjust_start_time:1,count:Math.min(500,Math.max(300,limit)),end:'latest',granularity,style:'candles',req_id:12}));
+  // Support both current Deriv field names and legacy field names.
+  const getName=x=>x.display_name||x.underlying_symbol_name||'';
+  const getSymbol=x=>x.symbol||x.underlying_symbol||'';
+  const matches=list.filter(x=>/volatility\\s*75/i.test(getName(x)+' '+getSymbol(x)));
+  if(!matches.length)throw Error('اتصل Deriv لكن لم يظهر Volatility 75 في قائمة الأسواق.');
+  const chosen=matches.find(x=>/volatility\\s*75\\s*index$/i.test(getName(x)))||matches.find(x=>/1s/i.test(getName(x)))||matches[0];
+  const chosenSymbol=getSymbol(chosen),chosenName=getName(chosen)||chosenSymbol;
+  if(!chosenSymbol)throw Error('Deriv أعاد اسم المؤشر دون رمز صالح.');
+  const candlesPromise=waitFor(x=>x.req_id===12&&(x.msg_type==='candles'||x.msg_type==='history'||x.candles||x.error));
+  ws.send(JSON.stringify({ticks_history:chosenSymbol,adjust_start_time:1,count:Math.min(500,Math.max(300,limit)),end:'latest',granularity,style:'candles',req_id:12}));
   const reply=await candlesPromise;
-  const candleRows=reply.candles||reply.history||[];const candles=candleRows.map(x=>({time:Number(x.epoch??x.time),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)}))
+  if(reply.error)throw Error(reply.error.message||'Deriv رفض طلب الشموع.');
+  const candleRows=Array.isArray(reply.candles)?reply.candles:[];
+  const candles=candleRows.map(x=>({time:Number(x.epoch??x.time),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)}))
    .filter(x=>Number.isFinite(x.time)&&[x.open,x.high,x.low,x.close].every(Number.isFinite)&&x.open>0&&x.high>=Math.max(x.open,x.close)&&x.low<=Math.min(x.open,x.close)&&x.high>=x.low)
    .sort((a,b)=>a.time-b.time);
-  if(candles.length<220)throw Error('مصدر Deriv أعاد '+candles.length+' شمعة فقط؛ يلزم 220 شمعة على الأقل للتحليل.');
-  return {candles,source:'Deriv · '+(chosen.display_name||chosen.symbol)+' (مصدر بديل، ليس Headway)',symbol:chosen.symbol,displayName:chosen.display_name||chosen.symbol,stamp:new Date(candles[candles.length-1].time*1000).toLocaleString('ar')};
+  if(candles.length<220)throw Error('Deriv أعاد '+candles.length+' شمعة فقط لمؤشر '+chosenName+'؛ يلزم 220 شمعة على الأقل.');
+  return {candles,source:'Deriv · '+chosenName+' (مصدر بديل، ليس Headway)',symbol:chosenSymbol,displayName:chosenName,stamp:new Date(candles[candles.length-1].time*1000).toLocaleString('ar')};
  }finally{try{ws.close()}catch(e){}}
 }
 
