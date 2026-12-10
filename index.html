@@ -204,9 +204,9 @@ async function loadDerivVol75(tf,limit){
   // Support both current Deriv field names and legacy field names.
   const getName=x=>x.display_name||x.underlying_symbol_name||'';
   const getSymbol=x=>x.symbol||x.underlying_symbol||'';
-  const matches=list.filter(x=>/volatility\\s*75/i.test(getName(x)+' '+getSymbol(x)));
+  const matches=list.filter(x=>/volatility\s*75/i.test(getName(x)+' '+getSymbol(x)));
   if(!matches.length)throw Error('اتصل Deriv لكن لم يظهر Volatility 75 في قائمة الأسواق.');
-  const chosen=matches.find(x=>/volatility\\s*75\\s*index$/i.test(getName(x)))||matches.find(x=>/1s/i.test(getName(x)))||matches[0];
+  const chosen=matches.find(x=>/volatility\s*75\s*index$/i.test(getName(x)))||matches.find(x=>/1s/i.test(getName(x)))||matches[0];
   const chosenSymbol=getSymbol(chosen),chosenName=getName(chosen)||chosenSymbol;
   if(!chosenSymbol)throw Error('Deriv أعاد اسم المؤشر دون رمز صالح.');
   const candlesPromise=waitFor(x=>x.req_id===12&&(x.msg_type==='candles'||x.msg_type==='history'||x.candles||x.error));
