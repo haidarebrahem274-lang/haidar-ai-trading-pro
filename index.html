@@ -33,7 +33,7 @@ footer{text-align:center;color:#71849e;font-size:10px;margin-top:25px;line-heigh
 <main>
 <section class="hero"><div><div class="eyebrow">✦ NEXT-GENERATION TRADING DESK</div><h1>اقرأ السوق. خطّط لصفقتك.</h1><p>محرك تحليل فني متعدد المؤشرات، مع مستويات تداول محسوبة من بيانات السوق المتاحة.</p></div><div class="pill">● إشارات تحليلية — دون تنفيذ تلقائي</div></section>
 <section class="controls">
-<div class="field"><label>السوق</label><select id="market"><option value="BTCUSDT">Bitcoin · BTC/USDT</option><option value="ETHUSDT">Ethereum · ETH/USDT</option><option value="BNBUSDT">BNB · BNB/USDT</option><option value="SOLUSDT">Solana · SOL/USDT</option><option value="XAU/USD">الذهب · XAU/USD</option><option value="EUR/USD">اليورو / الدولار · EUR/USD</option><option value="GBP/USD">الإسترليني / الدولار · GBP/USD</option><option value="USD/JPY">الدولار / الين · USD/JPY</option><option value="AAPL">Apple · AAPL</option><option value="MSFT">Microsoft · MSFT</option><option value="NVDA">NVIDIA · NVDA</option><option value="TSLA">Tesla · TSLA</option><option value="WTI">النفط الخام · WTI</option><option value="XAG/USD">الفضة · XAG/USD</option><option value="SPX">S&amp;P 500 · SPX</option><option value="NDX">Nasdaq 100 · NDX</option><option value="VOL_75">VOL_75 · Headway Synthetic (مصدر البيانات غير مربوط)</option></select></div>
+<div class="field"><label>السوق</label><select id="market"><option value="BTCUSDT">Bitcoin · BTC/USDT</option><option value="ETHUSDT">Ethereum · ETH/USDT</option><option value="BNBUSDT">BNB · BNB/USDT</option><option value="SOLUSDT">Solana · SOL/USDT</option><option value="XAU/USD">الذهب · XAU/USD</option><option value="EUR/USD">اليورو / الدولار · EUR/USD</option><option value="GBP/USD">الإسترليني / الدولار · GBP/USD</option><option value="USD/JPY">الدولار / الين · USD/JPY</option><option value="AAPL">Apple · AAPL</option><option value="MSFT">Microsoft · MSFT</option><option value="NVDA">NVIDIA · NVDA</option><option value="TSLA">Tesla · TSLA</option><option value="WTI">النفط الخام · WTI</option><option value="XAG/USD">الفضة · XAG/USD</option><option value="SPX">S&amp;P 500 · SPX</option><option value="NDX">Nasdaq 100 · NDX</option><option value="VOL_75">VOL_75 · Deriv proxy (ليس Headway)</option></select></div>
 <div class="field"><label>الإطار الزمني</label><select id="tf"><option value="1m">1 دقيقة</option><option value="5m">5 دقائق</option><option value="15m">15 دقيقة</option><option value="30m">30 دقيقة</option><option value="1h" selected>ساعة H1</option><option value="4h">4 ساعات H4</option><option value="1d">يومي D1</option><option value="1w">أسبوعي W1</option><option value="1M">شهري MN1</option></select></div>
 <div class="field"><label>عدد الشموع المطلوبة</label><select id="bars"><option value="300">300 شمعة</option><option value="500" selected>500 شمعة</option></select></div>
 <button id="analyze">تحليل السوق ↗</button>
@@ -180,5 +180,40 @@ async function refreshLiveQuote(){
   $('status').textContent=x.side==='WAIT'?'تم تحديث السعر. المؤشرات محايدة حالياً ولا توجد إشارة كافية.':'تم تحديث السعر والقراءات الفنية تلقائياً.';
  }catch(e){$('liveQuoteState').textContent='تعذّر تحديث السعر تلقائياً: '+e.message+' — تحقق من السعر قبل أي قرار.';}
 }
-$('analyze').addEventListener('click',async()=>{let b=$('analyze');b.disabled=true;b.textContent='جارٍ جلب البيانات وتحليلها…';clearResults();$('status').textContent='جارٍ طلب أحدث بيانات السوق وتحميل الشموع…';try{let sym=$('market').value,tf=$('tf').value,n=+$('bars').value;if(sym==='VOL_75')throw Error('VOL_75 ظاهر في القائمة، لكن مصدر شموع Headway الحقيقي غير مربوط بعد. لن نصدر صفقة BUY أو SELL اعتماداً على أسعار مزود آخر أو بيانات غير مطابقة.');let r=await loadCandles(sym,tf,n);if(r.candles.length<300)throw Error('البيانات المستلمة أقل من 300 شمعة؛ لن نصدر إشارة ناقصة.');let live=null;try{live=await loadLivePrice(sym)}catch(e){throw Error('تعذّر جلب السعر الحالي ('+e.message+'). لن نعرض توصية على سعر قديم؛ تحقق من مفتاح مزود البيانات أو جرّب لاحقاً.')}show(sym,r,tf,live);lastAnalysis={symbol:sym,data:r,tf};if(refreshTimer)clearInterval(refreshTimer);refreshTimer=setInterval(refreshLiveQuote,300000);}catch(e){clearResults();$('status').textContent='تعذّر التحليل: '+e.message;$('updated').textContent='لا توجد بيانات مؤكدة';}finally{b.disabled=false;b.textContent='تحليل السوق ↗'}});
+
+async function loadDerivVol75(tf,limit){
+ const granularity=({'1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'4h':14400,'1d':86400})[tf];
+ if(!granularity)throw Error('مصدر Deriv يدعم حالياً M1 إلى D1 فقط، اختر H1 أو H4 أو D1.');
+ const ws=new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');
+ const waitFor=(predicate,timeout=15000)=>new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>{cleanup();reject(Error('انتهت مهلة الاتصال بمصدر Deriv.'));},timeout);
+  const onMessage=event=>{let data;try{data=JSON.parse(event.data)}catch{return}
+   if(data.error){cleanup();reject(Error(data.error.message||'رفض مصدر Deriv الطلب.'));return}
+   if(predicate(data)){cleanup();resolve(data);}
+  };
+  const onError=()=>{cleanup();reject(Error('تعذّر الاتصال بخادم بيانات Deriv.'));};
+  const cleanup=()=>{clearTimeout(timer);ws.removeEventListener('message',onMessage);ws.removeEventListener('error',onError);};
+  ws.addEventListener('message',onMessage);ws.addEventListener('error',onError);
+ });
+ try{
+  await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('تعذّر فتح اتصال Deriv.')),12000);ws.addEventListener('open',()=>{clearTimeout(timer);resolve(true)},{once:true});ws.addEventListener('error',()=>{clearTimeout(timer);reject(Error('فشل فتح اتصال Deriv.'))},{once:true});});
+  const activePromise=waitFor(x=>x.msg_type==='active_symbols');
+  ws.send(JSON.stringify({active_symbols:'brief',req_id:11}));
+  const active=await activePromise;
+  const list=active.active_symbols||[];
+  const matches=list.filter(x=>/volatility\s*75/i.test(x.display_name||x.symbol));
+  if(!matches.length)throw Error('Deriv لم يُظهر رمز Volatility 75 في قائمة الأسواق المتاحة.');
+  const chosen=matches.find(x=>/volatility\s*75\s*index$/i.test(x.display_name||''))||matches.find(x=>/1s/i.test(x.display_name||''))||matches[0];
+  const candlesPromise=waitFor(x=>x.msg_type==='candles'&&x.req_id===12);
+  ws.send(JSON.stringify({ticks_history:chosen.symbol,adjust_start_time:1,count:Math.min(500,Math.max(300,limit)),end:'latest',granularity,style:'candles',req_id:12}));
+  const reply=await candlesPromise;
+  const candles=(reply.candles||[]).map(x=>({time:Number(x.epoch),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)}))
+   .filter(x=>Number.isFinite(x.time)&&[x.open,x.high,x.low,x.close].every(Number.isFinite)&&x.open>0&&x.high>=Math.max(x.open,x.close)&&x.low<=Math.min(x.open,x.close)&&x.high>=x.low)
+   .sort((a,b)=>a.time-b.time);
+  if(candles.length<220)throw Error('مصدر Deriv أعاد '+candles.length+' شمعة فقط؛ يلزم 220 شمعة على الأقل للتحليل.');
+  return {candles,source:'Deriv · '+(chosen.display_name||chosen.symbol)+' (مصدر بديل، ليس Headway)',symbol:chosen.symbol,displayName:chosen.display_name||chosen.symbol,stamp:new Date(candles[candles.length-1].time*1000).toLocaleString('ar')};
+ }finally{try{ws.close()}catch(e){}}
+}
+
+$('analyze').addEventListener('click',async()=>{let b=$('analyze');b.disabled=true;b.textContent='جارٍ جلب البيانات وتحليلها…';clearResults();$('status').textContent='جارٍ طلب أحدث بيانات السوق وتحميل الشموع…';try{let sym=$('market').value,tf=$('tf').value,n=+$('bars').value;let r,live=null;if(sym==='VOL_75'){r=await loadDerivVol75(tf,n);const last=r.candles[r.candles.length-1];live={price:last.close,source:r.source+' · آخر إغلاق شمعة',time:last.time*1000};$('status').textContent='تنبيه: هذا تحليل لمؤشر Volatility 75 من Deriv، وليس سعر VOL_75 لدى Headway. قد يختلف السعر والحركة.';}else{r=await loadCandles(sym,tf,n);if(r.candles.length<300)throw Error('البيانات المستلمة أقل من 300 شمعة؛ لن نصدر إشارة ناقصة.');try{live=await loadLivePrice(sym)}catch(e){throw Error('تعذّر جلب السعر الحالي ('+e.message+'). لن نعرض توصية على سعر قديم؛ تحقق من مفتاح مزود البيانات أو جرّب لاحقاً.')}}show(sym,r,tf,live);if(sym==='VOL_75')$('status').textContent='تنبيه مصدر بديل: '+r.displayName+' من Deriv، وليس Headway VOL_75. لا تعتبر المستويات مطابقة لأسعار حساب Headway.';lastAnalysis={symbol:sym,data:r,tf};if(refreshTimer)clearInterval(refreshTimer);if(sym!=='VOL_75')refreshTimer=setInterval(refreshLiveQuote,300000);}catch(e){clearResults();$('status').textContent='تعذّر التحليل: '+e.message;$('updated').textContent='لا توجد بيانات مؤكدة';}finally{b.disabled=false;b.textContent='تحليل السوق ↗'}});
 </script></body></html>
